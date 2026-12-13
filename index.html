@@ -163,6 +163,12 @@
   .cat-amt { font-weight: 500; font-size: 1.1rem; }
   .cat-of { color: var(--umber-soft); }
   .cat-amt .cat-of { font-weight: 400; font-size: 1rem; }
+  .cat-toggle { background: none; border: 0; padding: 0 0.2rem; margin: -0.5rem -0.2rem; min-width: 1.6rem; min-height: 2.2rem; font: inherit; font-size: 1.2rem; line-height: 1; color: var(--umber-soft); cursor: pointer; transition: transform 0.15s; }
+  .cat-toggle[aria-expanded="true"] { transform: rotate(90deg); }
+  .cat-breakdown { display: grid; grid-template-columns: 1fr auto; gap: 0.15rem 0; margin: 0.5rem 0 0; font-size: 0.95rem; color: var(--umber-soft); font-variant-numeric: lining-nums tabular-nums; }
+  .cat-breakdown[hidden] { display: none; }
+  .cat-breakdown dd { margin: 0; padding-left: 1rem; text-align: right; }
+  .cat-breakdown dt:last-of-type, .cat-breakdown dd:last-of-type { border-top: 1px solid var(--almond); padding-top: 0.15rem; color: var(--umber); font-weight: 500; }
   .cat-sub { margin: 0.3rem 0 0; font-size: 0.95rem; color: var(--umber-soft); font-variant-numeric: lining-nums tabular-nums; }
   .cat-amt.over { color: var(--terracotta-ink); }
   .bar-track { height: 0.45rem; background: var(--almond-soft); border-radius: 999px; overflow: hidden; margin-top: 0.4rem; }
@@ -811,6 +817,9 @@
     if (sel) sel.scrollIntoView({ inline: 'center', block: 'nearest' });
   }
 
+  const openBreakdowns = new Set(); // category ids whose breakdown is expanded
+  function signedMoney(n) { return (n < 0 ? '−' : '+') + money(Math.abs(n)); }
+
   // One category: what's left of its budget (red when negative), or a share of the month when it has no budget
   function catRow(c, amt, info, total) {
     const left = info ? Math.round((info.avail - amt) * 100) / 100 : 0;
@@ -821,7 +830,10 @@
     if (info) {
       const bal = el('span', 'cat-amt' + (over ? ' over' : ''), over ? '−' + money(-left) : money(left));
       if (!over) bal.append(el('span', 'cat-of', ' left'));
-      top.append(bal, el('span', 'cat-of', ''));
+      const toggle = el('button', 'cat-toggle', '›');
+      toggle.type = 'button';
+      toggle.setAttribute('aria-label', 'Budget breakdown for ' + c.name);
+      top.append(bal, toggle);
     } else {
       top.append(el('span', 'cat-amt', money(amt)));
       top.append(el('span', 'cat-of', ''));
@@ -836,7 +848,30 @@
     track.append(fill);
     li.append(track);
 
-    if (!info) li.append(el('p', 'cat-sub', 'No budget · ' + pct(amt, total).toFixed(1) + '% of the month'));
+    if (!info) {
+      li.append(el('p', 'cat-sub', 'No budget · ' + pct(amt, total).toFixed(1) + '% of the month'));
+      return li;
+    }
+
+    // Breakdown, hidden until the arrow is tapped; stays open across month switches
+    const dl = el('dl', 'cat-breakdown');
+    dl.id = 'breakdown-' + c.id;
+    [['Monthly budget', money(info.budget)],
+     ['Carried over', signedMoney(info.carry)],
+     ['Spent this month', (amt > 0 ? '−' : '') + money(amt)],
+     ['Left', over ? '−' + money(-left) : money(left)]].forEach(([k, v]) => {
+      dl.append(el('dt', '', k), el('dd', '', v));
+    });
+    const toggle = top.querySelector('.cat-toggle');
+    toggle.setAttribute('aria-controls', dl.id);
+    const setOpen = open => {
+      dl.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+      if (open) openBreakdowns.add(c.id); else openBreakdowns.delete(c.id);
+    };
+    setOpen(openBreakdowns.has(c.id));
+    toggle.onclick = () => setOpen(dl.hidden);
+    li.append(dl);
     return li;
   }
 
