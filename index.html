@@ -542,8 +542,7 @@
     const { data, error } = await db
       .from('line_items')
       .select('id,date,merchant,amount,category_id,spread_start,spread_months')
-      .order('date', { ascending: false })
-      .order('id', { ascending: false })
+      .order('id', { ascending: false }) // newest logged first, whatever date the entry is for
       .limit(recentLimit + 1); // one extra tells us whether there's more to show
 
     list.replaceChildren();
