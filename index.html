@@ -101,12 +101,8 @@
   }
   .amount-wrap input:focus { box-shadow: none; }
   .amount-wrap input::placeholder { color: var(--label3); }
-  .amount-wrap.small input { font-size: 2.3rem; }
-  .amount-wrap.small .cur { font-size: 1.5rem; }
 
   .split-block { margin-bottom: 0.4rem; }
-  .split-head { display: flex; justify-content: space-between; align-items: center; margin-top: 0.4rem; }
-  .split-head span { color: var(--label2); }
 
   .chip-row { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.7rem; }
   .chip {
@@ -116,13 +112,11 @@
   }
   .chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 
-  .add-split { margin: 0.4rem 0 1.2rem; }
   .spread { margin: 0.2rem 0 0.8rem; }
   .spread-row { display: flex; gap: 0.6rem; }
   .spread-row label { flex: 1; min-width: 0; }
   .spread-row select, .spread-row input { margin-top: 0.3rem; color: var(--label); }
   .spread-note { margin: 0.4rem 0 0; font-size: 0.95rem; color: var(--label2); }
-  .total-note { font-size: 0.95rem; color: var(--label2); margin: 0 0 1rem; }
 
   .primary {
     width: 100%; min-height: 3.2rem; border: 0; border-radius: 0.8rem;
@@ -134,6 +128,13 @@
   #msg.err { color: var(--red-text); }
   #msg.ok { color: var(--label); }
 
+  input.search {
+    width: 100%; min-height: 2.3rem; padding: 0.4rem 0.8rem 0.4rem 2rem; margin-bottom: 0.4rem;
+    border: 0; border-radius: 0.6rem; font-size: 1.05rem; background: var(--fill) no-repeat 0.65rem center / 1rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238E8E93' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='M11 11l3.5 3.5'/%3E%3C/svg%3E");
+    -webkit-appearance: none; appearance: none;
+  }
+  input.search::placeholder { color: var(--label2); }
   ul.recent { list-style: none; margin: 0; padding: 0; }
   ul.recent li {
     display: grid; grid-template-columns: 3rem 1fr auto; gap: 0.1rem 0.6rem; align-items: baseline;
@@ -174,7 +175,6 @@
   .dash-total { display: flex; align-items: baseline; gap: 0.3rem; }
   .dash-total .cur { font-size: 2.4rem; font-weight: 600; color: var(--label2); }
   .dash-total .num { font-size: 4rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
-  .dash-sub { margin: 0.2rem 0 0; padding-bottom: 0.8rem; border-bottom: 0.5px solid var(--sep); color: var(--label2); }
 
   ul.cats { list-style: none; margin: 0; padding: 0; }
   li.cat { padding: 0.7rem 0; border-bottom: 0.5px solid var(--sep); }
@@ -237,8 +237,6 @@
 
     <div id="lines"></div>
 
-    <button id="add-split" class="link-btn add-split" type="button">Split between categories</button>
-    <p id="total-note" class="total-note hidden"></p>
 
     <div class="field">
       <label for="merchant">Where or what</label>
@@ -253,6 +251,7 @@
     <p id="msg" role="status"></p>
 
     <h2>Recent entries</h2>
+    <input id="search" class="search" type="search" placeholder="Search" aria-label="Search entries by merchant or category" autocomplete="off" enterkeyhint="search">
     <ul id="recent" class="recent"></ul>
     <button id="more" class="link-btn more hidden" type="button">Show more</button>
     </div>
@@ -283,7 +282,7 @@
   let activeCats = [];   // the categories you can log to, in display order
   let budgets = [];      // rows from category_budgets
   let rules = [];        // rows from the merchant_rules table
-  let lines = [newLine()]; // one entry per category chunk of a purchase
+  let lines = [newLine()]; // the purchase being logged (always one line)
   let months = [];         // month tabs on the dashboard, like '2026-09'
   let activeMonth = null;  // the month tab currently selected
 
@@ -373,29 +372,19 @@
     const wrap = $('lines');
     wrap.replaceChildren();
 
-    lines.forEach((line, i) => {
+    lines.forEach(line => {
       const block = el('div', 'split-block');
 
-      if (i > 0) {
-        const head = el('div', 'split-head');
-        head.append(el('span', '', 'Split ' + (i + 1)));
-        const rm = el('button', 'link-btn', 'Remove');
-        rm.type = 'button';
-        rm.onclick = () => { lines.splice(i, 1); renderLines(); };
-        head.append(rm);
-        block.append(head);
-      }
-
-      const amtWrap = el('div', 'amount-wrap' + (i > 0 ? ' small' : ''));
+      const amtWrap = el('div', 'amount-wrap');
       amtWrap.append(el('span', 'cur', '$'));
       const amt = document.createElement('input');
       amt.type = 'text';
       amt.inputMode = 'decimal';
       amt.placeholder = '0.00';
       amt.value = line.amount;
-      amt.setAttribute('aria-label', i === 0 ? 'Amount' : 'Amount for split ' + (i + 1));
+      amt.setAttribute('aria-label', 'Amount');
       let refreshSpread = () => {};
-      amt.oninput = () => { line.amount = amt.value; updateTotal(); refreshSpread(); };
+      amt.oninput = () => { line.amount = amt.value; refreshSpread(); };
       amtWrap.append(amt);
       block.append(amtWrap);
 
@@ -416,8 +405,6 @@
       }
       wrap.append(block);
     });
-
-    updateTotal();
   }
 
   // "Spread over N months starting M" controls, shared by the log form and the edit form.
@@ -474,33 +461,6 @@
     return { spread_start: state.spreadStart + '-01', spread_months: state.spreadMonths };
   }
 
-  function updateTotal() {
-    const note = $('total-note');
-    if (lines.length < 2) { note.classList.add('hidden'); return; }
-    const sum = lines.reduce((s, l) => s + (cleanAmount(l.amount) || 0), 0);
-    note.textContent = 'Split total ' + money(sum) + '. This should match what the card charged.';
-    note.classList.remove('hidden');
-  }
-
-  // Adding a split divides the current total evenly across all splits
-  // and defaults the new split to Generosity (splits are usually with people)
-  $('add-split').onclick = () => {
-    const total = lines.reduce((s, l) => s + (cleanAmount(l.amount) || 0), 0);
-    const added = newLine();
-    const generosity = categories.find(c => c.name.toLowerCase().includes('generosity'));
-    if (generosity) added.categoryId = generosity.id;
-    lines.push(added);
-    if (total > 0) {
-      const cents = Math.round(total * 100);
-      const each = Math.floor(cents / lines.length);
-      // Any leftover cent goes to the first split so the total still matches
-      lines.forEach((l, i) => {
-        l.amount = ((each + (i === 0 ? cents - each * lines.length : 0)) / 100).toFixed(2);
-      });
-    }
-    renderLines();
-  };
-
   // Pre-pick a category when the merchant matches a saved rule
   $('merchant').oninput = () => {
     if (lines[0].categoryId) return;
@@ -522,25 +482,22 @@
     if (!merchant) return say('Add where or what this was.', 'err');
     if (!date) return say('Pick a date.', 'err');
 
-    const rows = [];
-    for (let i = 0; i < lines.length; i++) {
-      const amt = cleanAmount(lines[i].amount);
-      const label = lines.length > 1 ? ' for split ' + (i + 1) : '';
-      if (!(amt > 0)) return say('Enter an amount' + label + '.', 'err');
-      if (!lines[i].categoryId) return say('Pick a category' + label + '.', 'err');
-      rows.push({
-        date,
-        merchant,
-        category_id: lines[i].categoryId,
-        amount: Math.round(amt * 100) / 100,
-        source: 'manual',
-        ...spreadColumns(lines[i], lines[i].categoryId),
-      });
-    }
+    const line = lines[0];
+    const amt = cleanAmount(line.amount);
+    if (!(amt > 0)) return say('Enter an amount.', 'err');
+    if (!line.categoryId) return say('Pick a category.', 'err');
+    const row = {
+      date,
+      merchant,
+      category_id: line.categoryId,
+      amount: Math.round(amt * 100) / 100,
+      source: 'manual',
+      ...spreadColumns(line, line.categoryId),
+    };
 
     const btn = $('save');
     btn.disabled = true;
-    const { error } = await db.from('line_items').insert(rows);
+    const { error } = await db.from('line_items').insert(row);
     btn.disabled = false;
 
     if (error) return say('Could not save: ' + error.message, 'err');
@@ -548,7 +505,7 @@
     $('merchant').value = '';
     lines = [newLine()];
     renderLines();
-    say('Logged ' + rows.length + (rows.length > 1 ? ' entries.' : ' entry.'), 'ok');
+    say('Logged ' + merchant + ', ' + money(row.amount) + '.', 'ok');
     loadRecent();
   };
 
@@ -558,11 +515,32 @@
   let recentLimit = RECENT_PAGE;
   $('more').onclick = () => { recentLimit += RECENT_PAGE; loadRecent(); };
 
+  // Search filters by merchant, or by category name (old categories count as the one they roll into)
+  let searchTimer;
+  $('search').oninput = () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { recentLimit = RECENT_PAGE; loadRecent(); }, 250);
+  };
+  function searchTerm() {
+    // Characters that would break the database filter syntax are dropped
+    return $('search').value.trim().replace(/[,()%*\\\\:"]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
   async function loadRecent() {
     const list = $('recent');
-    const { data, error } = await db
+    const term = searchTerm();
+    let query = db
       .from('line_items')
-      .select('id,date,merchant,amount,category_id,spread_start,spread_months')
+      .select('id,date,merchant,amount,category_id,spread_start,spread_months');
+    if (term) {
+      const t = term.toLowerCase();
+      const catIds = categories.filter(c => {
+        const now = resolveCat(c.id);
+        return c.name.toLowerCase().includes(t) || (now && now.name.toLowerCase().includes(t));
+      }).map(c => c.id);
+      query = query.or('merchant.ilike.*' + term + '*' + (catIds.length ? ',category_id.in.(' + catIds.join(',') + ')' : ''));
+    }
+    const { data, error } = await query
       .order('id', { ascending: false }) // newest logged first, whatever date the entry is for
       .limit(recentLimit + 1); // one extra tells us whether there's more to show
 
@@ -570,7 +548,10 @@
     $('more').classList.add('hidden');
     if (error) { list.append(el('li', 'empty', 'Could not load entries: ' + error.message)); return; }
     if (data.length > recentLimit) { data.pop(); $('more').classList.remove('hidden'); }
-    if (!data.length) { list.append(el('li', 'empty', 'Nothing logged yet. Your first entry will show up here.')); return; }
+    if (!data.length) {
+      list.append(el('li', 'empty', term ? 'No entries match “' + term + '”.' : 'Nothing logged yet. Your first entry will show up here.'));
+      return;
+    }
 
     data.forEach(row => {
       const li = el('li');
@@ -919,9 +900,6 @@
     totalRow.append(el('span', 'cur', '$'));
     totalRow.append(el('span', 'num', bigMoney(total)));
     body.append(totalRow);
-    const spreadIn = parts.filter(p => p.a.of > 1).length;
-    body.append(el('p', 'dash-sub', parts.length + (parts.length === 1 ? ' entry' : ' entries') + ' in ' + monthName(ym, 'long')
-      + (spreadIn ? ', ' + spreadIn + ' of them spread across months' : '')));
 
     // Per category budget, carryover and spending
     const rows = activeCats.map(c => {
