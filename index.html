@@ -237,7 +237,10 @@
   .cat-details[hidden] { display: none; }
   .cat-breakdown dd { margin: 0; padding-left: 1rem; text-align: right; }
   .cat-breakdown .total { border-top: 0.5px solid var(--sep); padding-top: 0.15rem; color: var(--label); font-weight: 600; }
-  .cat-breakdown .entry { color: var(--green-text); overflow-wrap: anywhere; }
+  .cat-breakdown .entry { color: var(--green-text); font-size: 0.9rem; overflow-wrap: anywhere; }
+  /* a green bracket down the left ties the purchases to the Spent this month line above */
+  .cat-breakdown dt.entry { padding-left: 0.75rem; border-left: 2px solid color-mix(in srgb, var(--green) 45%, transparent); margin-left: 0.15rem; }
+  .cat-breakdown dt.entry.last, .cat-breakdown dd.entry.last { padding-bottom: 0.25rem; }
   .cat-breakdown .none { grid-column: 1 / -1; }
   .cat-sub { margin: 0.3rem 0 0; font-size: 0.95rem; color: var(--label2); font-variant-numeric: tabular-nums; }
   .cat-amt.over { color: var(--red-text); }
@@ -926,13 +929,14 @@
     if (info) {
       line('Monthly budget', money(info.budget));
       line('Carried over', signedMoney(info.carry));
-      line('Spent this month', (amt > 0 ? '−' : '') + money(amt));
     }
-    purchases.forEach(({ it, a }) => {
+    // Spent this month, with the purchases that add up to it indented underneath
+    if (info || purchases.length) line('Spent this month', (amt > 0 ? '−' : '') + money(amt));
+    purchases.forEach(({ it, a }, i) => {
       const [, mm, dd] = it.date.split('-');
       let label = it.merchant + ' (' + Number(mm) + '/' + Number(dd) + ')';
       if (a.of > 1) label += ' · ' + a.part + ' of ' + a.of;
-      line(label, money(a.amt), 'entry');
+      line(label, '−' + money(a.amt), 'entry' + (i === 0 ? ' first' : '') + (i === purchases.length - 1 ? ' last' : ''));
     });
     if (!purchases.length) dl.append(el('dt', 'none', 'No purchases this month.'));
     if (info) line('Left', over ? '−' + money(-left) : money(left), 'total');
