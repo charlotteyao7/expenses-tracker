@@ -221,7 +221,13 @@
   .cat-toggle { background: none; border: 0; padding: 0 0.2rem; margin: -0.5rem -0.2rem; min-width: 1.6rem; min-height: 2.2rem; font: inherit; font-size: 1.2rem; line-height: 1; color: var(--label2); cursor: pointer; transition: transform 0.15s; }
   .cat-toggle[aria-expanded="true"] { transform: rotate(90deg); }
   .cat-breakdown { display: grid; grid-template-columns: 1fr auto; gap: 0.15rem 0; margin: 0.5rem 0 0; font-size: 0.95rem; color: var(--label2); font-variant-numeric: tabular-nums; }
-  .cat-breakdown[hidden] { display: none; }
+  .cat-details[hidden] { display: none; }
+  .cat-purchases { list-style: none; margin: 0.5rem 0 0; padding: 0; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+  .cat-purchases li { display: grid; grid-template-columns: 2.8rem 1fr auto; gap: 0 0.5rem; padding: 0.3rem 0; border-top: 0.5px solid var(--sep); }
+  .cat-purchases li.empty { display: block; color: var(--label2); }
+  .p-date { color: var(--label2); }
+  .p-merchant { overflow-wrap: anywhere; }
+  .p-note { grid-column: 2 / 4; font-size: 0.85rem; color: var(--label2); }
   .cat-breakdown dd { margin: 0; padding-left: 1rem; text-align: right; }
   .cat-breakdown dt:last-of-type, .cat-breakdown dd:last-of-type { border-top: 0.5px solid var(--sep); padding-top: 0.15rem; color: var(--label); font-weight: 600; }
   .cat-sub { margin: 0.3rem 0 0; font-size: 0.95rem; color: var(--label2); font-variant-numeric: tabular-nums; }
@@ -273,7 +279,7 @@
 
 
     <div class="field">
-      <label for="merchant">Where or what</label>
+      <label for="merchant">Description</label>
       <input id="merchant" type="text" autocomplete="off" autocapitalize="sentences" placeholder="Tendergreens">
     </div>
     <div class="field">
@@ -516,7 +522,7 @@
     say('');
     const merchant = $('merchant').value.trim();
     const date = $('date').value;
-    if (!merchant) return say('Add where or what this was.', 'err');
+    if (!merchant) return say('Add a description.', 'err');
     if (!date) return say('Pick a date.', 'err');
 
     const line = lines[0];
@@ -696,7 +702,7 @@
 
     save.onclick = async () => {
       const amt = cleanAmount(amount.value);
-      if (!merchant.value.trim()) { err.textContent = 'Add where or what this was.'; return; }
+      if (!merchant.value.trim()) { err.textContent = 'Add a description.'; return; }
       if (!(amt > 0)) { err.textContent = 'Enter an amount.'; return; }
       if (!date.value) { err.textContent = 'Pick a date.'; return; }
       save.disabled = true;
@@ -715,7 +721,7 @@
 
     actions.append(save, cancel);
     li.append(
-      field('Where or what', merchant),
+      field('Description', merchant),
       field('Amount', amount),
       field('Date', date),
       field('Category', cat),
@@ -836,7 +842,7 @@
     if (!activeMonth || !months.includes(activeMonth)) activeMonth = thisMonth;
   }
 
-  function renderMonthTabs() {
+  function renderMonthTabs(center = true) {
     const wrap = $('month-tabs');
     wrap.replaceChildren();
     if (!months.length) return;
@@ -849,34 +855,37 @@
       b.setAttribute('role', 'tab');
       b.setAttribute('aria-label', monthName(ym, 'long'));
       b.setAttribute('aria-selected', String(ym === activeMonth));
-      b.onclick = () => { activeMonth = ym; renderMonthTabs(); renderDashboard(); };
+      b.onclick = () => { activeMonth = ym; renderMonthTabs(false); renderDashboard(); };
       wrap.append(b);
     });
     const sel = wrap.querySelector('[aria-selected="true"]');
-    if (sel) sel.scrollIntoView({ inline: 'center', block: 'nearest' });
+    if (center && sel) sel.scrollIntoView({ inline: 'center', block: 'nearest' });
   }
 
   const openBreakdowns = new Set(); // category ids whose breakdown is expanded
   function signedMoney(n) { return (n < 0 ? '−' : '+') + money(Math.abs(n)); }
 
-  // One category: what's left of its budget (red when negative), or a share of the month when it has no budget
-  function catRow(c, amt, info, total) {
+  // One category: what's left of its budget (red when negative), or a share of the month when it has no budget.
+  // The arrow opens the budget breakdown (when it has one) and every purchase counted in it this month.
+  function catRow(c, amt, info, total, purchases) {
+    const key = c ? c.id : 0;
+    const name = c ? c.name : 'Uncategorized';
     const left = info ? Math.round((info.avail - amt) * 100) / 100 : 0;
     const over = info && left < 0;
     const li = el('li', 'cat' + (c ? '' : ' none') + (!info && amt === 0 ? ' zero' : ''));
     const top = el('div', 'cat-top');
-    top.append(el('span', 'cat-name', c ? c.name : 'Uncategorized'));
+    top.append(el('span', 'cat-name', name));
     if (info) {
       const bal = el('span', 'cat-amt' + (over ? ' over' : ''), over ? '−' + money(-left) : money(left));
       if (!over) bal.append(el('span', 'cat-of', ' left'));
-      const toggle = el('button', 'cat-toggle', '›');
-      toggle.type = 'button';
-      toggle.setAttribute('aria-label', 'Budget breakdown for ' + c.name);
-      top.append(bal, toggle);
+      top.append(bal);
     } else {
       top.append(el('span', 'cat-amt', money(amt)));
-      top.append(el('span', 'cat-of', ''));
     }
+    const toggle = el('button', 'cat-toggle', '›');
+    toggle.type = 'button';
+    toggle.setAttribute('aria-label', 'Details for ' + name);
+    top.append(toggle);
     li.append(top);
 
     const track = el('div', 'bar-track');
@@ -886,31 +895,43 @@
     fill.style.width = Math.min(width, 100) + '%';
     track.append(fill);
     li.append(track);
+    if (!info) li.append(el('p', 'cat-sub', 'No budget · ' + pct(amt, total).toFixed(1) + '% of the month'));
 
-    if (!info) {
-      li.append(el('p', 'cat-sub', 'No budget · ' + pct(amt, total).toFixed(1) + '% of the month'));
-      return li;
+    // Details, hidden until the arrow is tapped; stay open across month switches
+    const details = el('div', 'cat-details');
+    details.id = 'details-' + key;
+    if (info) {
+      const dl = el('dl', 'cat-breakdown');
+      [['Monthly budget', money(info.budget)],
+       ['Carried over', signedMoney(info.carry)],
+       ['Spent this month', (amt > 0 ? '−' : '') + money(amt)],
+       ['Left', over ? '−' + money(-left) : money(left)]].forEach(([k, v]) => {
+        dl.append(el('dt', '', k), el('dd', '', v));
+      });
+      details.append(dl);
     }
-
-    // Breakdown, hidden until the arrow is tapped; stays open across month switches
-    const dl = el('dl', 'cat-breakdown');
-    dl.id = 'breakdown-' + c.id;
-    [['Monthly budget', money(info.budget)],
-     ['Carried over', signedMoney(info.carry)],
-     ['Spent this month', (amt > 0 ? '−' : '') + money(amt)],
-     ['Left', over ? '−' + money(-left) : money(left)]].forEach(([k, v]) => {
-      dl.append(el('dt', '', k), el('dd', '', v));
+    const pl = el('ul', 'cat-purchases');
+    if (!purchases.length) pl.append(el('li', 'empty', 'No purchases this month.'));
+    purchases.forEach(({ it, a }) => {
+      const row = el('li');
+      const [, mm, dd] = it.date.split('-');
+      row.append(el('span', 'p-date', Number(mm) + '/' + Number(dd)));
+      row.append(el('span', 'p-merchant', it.merchant));
+      row.append(el('span', 'p-amt', money(a.amt)));
+      if (a.of > 1) row.append(el('span', 'p-note', 'Month ' + a.part + ' of ' + a.of + ' · ' + money(it.amount) + ' total'));
+      pl.append(row);
     });
-    const toggle = top.querySelector('.cat-toggle');
-    toggle.setAttribute('aria-controls', dl.id);
+    details.append(pl);
+
+    toggle.setAttribute('aria-controls', details.id);
     const setOpen = open => {
-      dl.hidden = !open;
+      details.hidden = !open;
       toggle.setAttribute('aria-expanded', String(open));
-      if (open) openBreakdowns.add(c.id); else openBreakdowns.delete(c.id);
+      if (open) openBreakdowns.add(key); else openBreakdowns.delete(key);
     };
-    setOpen(openBreakdowns.has(c.id));
-    toggle.onclick = () => setOpen(dl.hidden);
-    li.append(dl);
+    setOpen(openBreakdowns.has(key));
+    toggle.onclick = () => setOpen(details.hidden);
+    li.append(details);
     return li;
   }
 
@@ -949,32 +970,21 @@
     });
     const uncategorized = month.get(0) || 0;
 
+    // Purchases counted this month, per current category, newest date first
+    const byCat = new Map();
+    parts.slice().sort((x, y) => y.it.date.localeCompare(x.it.date) || y.it.id - x.it.id).forEach(p => {
+      const c = resolveCat(p.it.category_id);
+      const k = c ? c.id : 0;
+      if (!byCat.has(k)) byCat.set(k, []);
+      byCat.get(k).push(p);
+    });
+
     // By category, in the order you log them
     body.append(el('h2', '', 'By category'));
     const list = el('ul', 'cats');
-    rows.forEach(r => list.append(catRow(r.c, r.amt, r.info, total)));
-    if (uncategorized > 0) list.append(catRow(null, uncategorized, null, total));
+    rows.forEach(r => list.append(catRow(r.c, r.amt, r.info, total, byCat.get(r.c.id) || [])));
+    if (uncategorized > 0) list.append(catRow(null, uncategorized, null, total, byCat.get(0) || []));
     body.append(list);
-
-    // Purchases spread into this month
-    const spreadParts = parts.filter(p => p.a.of > 1);
-    if (spreadParts.length) {
-      body.append(el('h2', '', 'Spread into this month'));
-      const sl = el('ul', 'cats');
-      spreadParts.forEach(({ it, a }) => {
-        const li = el('li', 'cat');
-        const top = el('div', 'cat-top');
-        top.append(el('span', 'cat-name', it.merchant));
-        top.append(el('span', 'cat-amt', money(a.amt)));
-        top.append(el('span', 'cat-of', ''));
-        li.append(top);
-        const [, mm, dd] = it.date.split('-');
-        li.append(el('p', 'cat-sub', 'Month ' + a.part + ' of ' + a.of + ' · ' + money(it.amount)
-          + ' bought ' + Number(mm) + '/' + Number(dd)));
-        sl.append(li);
-      });
-      body.append(sl);
-    }
   }
 
   // ---- Start ----
