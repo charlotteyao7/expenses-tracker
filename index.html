@@ -167,8 +167,6 @@
   }
   input.search::placeholder { color: var(--label2); }
   ul.recent { list-style: none; margin: 0; padding: 0; }
-  .just-head { display: flex; justify-content: space-between; align-items: baseline; }
-  .just-head .link-btn { font-size: 1rem; }
   #all-entries { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 1rem); }
   ul.recent li {
     display: grid; grid-template-columns: 3rem 1fr auto; gap: 0.1rem 0.6rem; align-items: baseline;
@@ -295,11 +293,6 @@
     <button id="save" class="primary" type="button">Log it</button>
     <p id="msg" role="status"></p>
 
-    <div class="just-head">
-      <h2>Just logged</h2>
-      <button id="see-all" class="link-btn" type="button">See all ›</button>
-    </div>
-    <ul id="just" class="recent"></ul>
     </div>
 
     <div id="view-dash" class="hidden">
@@ -389,7 +382,6 @@
       $('date').value = $('date').value || todayLocal();
       await loadReferenceData();
       renderLines();
-      loadJust();
       loadRecent();
     }
   }
@@ -612,32 +604,11 @@
     data.forEach(row => list.append(entryRow(row)));
   }
 
-  // The 3 entries logged most recently, under the log form
-  const JUST_COUNT = 3;
-  async function loadJust() {
-    const list = $('just');
-    const { data, error } = await db
-      .from('line_items')
-      .select('id,date,merchant,amount,category_id,spread_start,spread_months')
-      .order('id', { ascending: false })
-      .limit(JUST_COUNT);
-    list.replaceChildren();
-    if (error) { list.append(el('li', 'empty', 'Could not load entries: ' + error.message)); return; }
-    if (!data.length) { list.append(el('li', 'empty', 'Nothing logged yet. Your first entry will show up here.')); return; }
-    data.forEach(row => list.append(entryRow(row)));
-  }
-
   // Reload everything that shows entries after one is added, changed or removed
   function refreshEntries() {
-    loadJust();
     loadRecent();
     if (!$('view-dash').classList.contains('hidden')) refreshDashboard();
   }
-
-  $('see-all').onclick = () => {
-    setView('dash');
-    requestAnimationFrame(() => $('all-entries').scrollIntoView({ block: 'start' }));
-  };
 
   // One entry with Edit and Delete
   function entryRow(row) {
