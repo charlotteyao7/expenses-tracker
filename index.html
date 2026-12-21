@@ -64,15 +64,20 @@
     }
   }
   *, *::before, *::after { box-sizing: inherit; }
-  html { height: 100%; scroll-padding-top: env(safe-area-inset-top, 0px); }
+  html { height: 100%; scroll-padding-top: env(safe-area-inset-top, 0px); background: var(--bg); }
+  /* Tinted backdrop pinned to the screen (iOS ignores fixed backgrounds), oversized so
+     pulling past the top or bottom of the page still shows it instead of a hard edge */
+  body::before {
+    content: ''; position: fixed; z-index: -1; pointer-events: none;
+    top: -50vh; bottom: -50vh; left: 0; right: 0;
+    background-image:
+      radial-gradient(60rem 30rem at 110% calc(50vh - 10rem), color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
+      radial-gradient(50rem 30rem at -20% calc(100% - 50vh + 10rem), color-mix(in srgb, var(--green) 8%, transparent), transparent 70%);
+  }
   body {
     margin: 0;
     min-height: 100%;
-    background: var(--bg);
-    background-image:
-      radial-gradient(60rem 30rem at 110% -10%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
-      radial-gradient(50rem 30rem at -20% 110%, color-mix(in srgb, var(--green) 8%, transparent), transparent 70%);
-    background-attachment: fixed;
+    background: transparent;
     color: var(--label);
     font-family: -apple-system, BlinkMacSystemFont, system-ui, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
     font-size: 17px;
