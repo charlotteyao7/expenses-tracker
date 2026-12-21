@@ -171,6 +171,7 @@
     -webkit-appearance: none; appearance: none;
   }
   input.search::placeholder { color: var(--label2); }
+  input[type="text"]::placeholder { color: var(--label3); opacity: 1; } /* light gray, like iOS placeholders */
   ul.recent { list-style: none; margin: 0; padding: 0; }
   #all-entries { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 1rem); }
   ul.recent li {
