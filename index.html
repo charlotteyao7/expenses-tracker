@@ -28,6 +28,7 @@
     --accent: #FFCC00;          /* systemYellow */
     --on-accent: #000000;
     --green: #34C759;
+    --green-text: #248A3D;      /* systemGreen, accessible variant for text */
     --red: #FF3B30;
     --red-text: #D70015;        /* systemRed, accessible variant for small text */
     /* glass: translucent fill, bright rim, soft shadow */
@@ -52,6 +53,7 @@
       --gray: #48484A;
       --accent: #FFD60A;
       --green: #30D158;
+      --green-text: #30D158;
       --red: #FF453A;
       --red-text: #FF6961;
       --glass: rgba(40,40,44,0.55);
@@ -128,10 +130,12 @@
     box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 0.5px var(--glass-edge);
     -webkit-backdrop-filter: blur(12px) saturate(180%); backdrop-filter: blur(12px) saturate(180%);
   }
-  /* selected: glass with a yellow ring */
+  /* selected: yellow-tinted glass */
   .chip[aria-pressed="true"], .month-tabs button[aria-selected="true"] {
     color: var(--label); font-weight: 600;
-    box-shadow: inset 0 0 0 2px var(--accent), inset 0 1px 0 var(--glass-rim);
+    background: color-mix(in srgb, var(--accent) 28%, transparent);
+    box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
+      0 4px 14px color-mix(in srgb, var(--accent) 18%, transparent);
   }
 
   .spread { margin: 0.2rem 0 0.8rem; }
@@ -142,15 +146,18 @@
 
   .primary {
     width: 100%; min-height: 3.2rem; border: 0; border-radius: 0.8rem;
-    background: var(--label); color: var(--bg); font-weight: 600; font-size: 1.05rem; cursor: pointer; border-radius: 999px;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 6px 18px rgba(0,0,0,0.15);
+    background: color-mix(in srgb, var(--accent) 42%, transparent); color: var(--label);
+    font-weight: 600; font-size: 1.05rem; cursor: pointer; border-radius: 999px;
+    -webkit-backdrop-filter: blur(12px) saturate(180%); backdrop-filter: blur(12px) saturate(180%);
+    box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 1px color-mix(in srgb, var(--accent) 65%, transparent),
+      0 6px 18px color-mix(in srgb, var(--accent) 22%, transparent);
   }
   .primary:active { transform: scale(0.98); }
   .primary:disabled { opacity: 0.55; cursor: default; }
 
   #msg { min-height: 1.4rem; margin: 0.7rem 0 0; }
   #msg.err { color: var(--red-text); }
-  #msg.ok { color: var(--label); }
+  #msg.ok { color: var(--green-text); font-weight: 500; }
 
   input.search {
     width: 100%; min-height: 2.3rem; padding: 0.4rem 0.8rem 0.4rem 2rem; margin-bottom: 0.4rem;
@@ -195,7 +202,7 @@
   }
   .nav button[aria-current="page"] {
     color: var(--label); font-weight: 600; background: var(--glass-tint);
-    box-shadow: inset 0 0 0 2px var(--accent), inset 0 1px 0 var(--glass-rim);
+    box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 0.5px var(--glass-edge);
   }
 
   /* dashboard */
@@ -224,14 +231,10 @@
   .cat-toggle[aria-expanded="true"] { transform: rotate(90deg); }
   .cat-breakdown { display: grid; grid-template-columns: 1fr auto; gap: 0.15rem 0; margin: 0.5rem 0 0; font-size: 0.95rem; color: var(--label2); font-variant-numeric: tabular-nums; }
   .cat-details[hidden] { display: none; }
-  .cat-purchases { list-style: none; margin: 0.5rem 0 0; padding: 0; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
-  .cat-purchases li { display: grid; grid-template-columns: 2.8rem 1fr auto; gap: 0 0.5rem; padding: 0.3rem 0; border-top: 0.5px solid var(--sep); }
-  .cat-purchases li.empty { display: block; color: var(--label2); }
-  .p-date { color: var(--label2); }
-  .p-merchant { overflow-wrap: anywhere; }
-  .p-note { grid-column: 2 / 4; font-size: 0.85rem; color: var(--label2); }
   .cat-breakdown dd { margin: 0; padding-left: 1rem; text-align: right; }
-  .cat-breakdown dt:last-of-type, .cat-breakdown dd:last-of-type { border-top: 0.5px solid var(--sep); padding-top: 0.15rem; color: var(--label); font-weight: 600; }
+  .cat-breakdown .total { border-top: 0.5px solid var(--sep); padding-top: 0.15rem; color: var(--label); font-weight: 600; }
+  .cat-breakdown .entry { color: var(--green-text); overflow-wrap: anywhere; }
+  .cat-breakdown .none { grid-column: 1 / -1; }
   .cat-sub { margin: 0.3rem 0 0; font-size: 0.95rem; color: var(--label2); font-variant-numeric: tabular-nums; }
   .cat-amt.over { color: var(--red-text); }
   .bar-track { height: 0.45rem; background: var(--fill); border-radius: 999px; overflow: hidden; margin-top: 0.4rem; }
@@ -940,28 +943,23 @@
     // Details, hidden until the arrow is tapped; stay open across month switches
     const details = el('div', 'cat-details');
     details.id = 'details-' + key;
+    // Budget lines, then each purchase in green, then what's left
+    const dl = el('dl', 'cat-breakdown');
+    const line = (k, v, cls = '') => dl.append(el('dt', cls, k), el('dd', cls, v));
     if (info) {
-      const dl = el('dl', 'cat-breakdown');
-      [['Monthly budget', money(info.budget)],
-       ['Carried over', signedMoney(info.carry)],
-       ['Spent this month', (amt > 0 ? '−' : '') + money(amt)],
-       ['Left', over ? '−' + money(-left) : money(left)]].forEach(([k, v]) => {
-        dl.append(el('dt', '', k), el('dd', '', v));
-      });
-      details.append(dl);
+      line('Monthly budget', money(info.budget));
+      line('Carried over', signedMoney(info.carry));
+      line('Spent this month', (amt > 0 ? '−' : '') + money(amt));
     }
-    const pl = el('ul', 'cat-purchases');
-    if (!purchases.length) pl.append(el('li', 'empty', 'No purchases this month.'));
     purchases.forEach(({ it, a }) => {
-      const row = el('li');
       const [, mm, dd] = it.date.split('-');
-      row.append(el('span', 'p-date', Number(mm) + '/' + Number(dd)));
-      row.append(el('span', 'p-merchant', it.merchant));
-      row.append(el('span', 'p-amt', money(a.amt)));
-      if (a.of > 1) row.append(el('span', 'p-note', 'Month ' + a.part + ' of ' + a.of + ' · ' + money(it.amount) + ' total'));
-      pl.append(row);
+      let label = it.merchant + ' (' + Number(mm) + '/' + Number(dd) + ')';
+      if (a.of > 1) label += ' · ' + a.part + ' of ' + a.of;
+      line(label, money(a.amt), 'entry');
     });
-    details.append(pl);
+    if (!purchases.length) dl.append(el('dt', 'none', 'No purchases this month.'));
+    if (info) line('Left', over ? '−' + money(-left) : money(left), 'total');
+    details.append(dl);
 
     toggle.setAttribute('aria-controls', details.id);
     const setOpen = open => {
