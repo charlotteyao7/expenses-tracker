@@ -128,10 +128,10 @@
     box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 0.5px var(--glass-edge);
     -webkit-backdrop-filter: blur(12px) saturate(180%); backdrop-filter: blur(12px) saturate(180%);
   }
+  /* selected: glass with a yellow ring */
   .chip[aria-pressed="true"], .month-tabs button[aria-selected="true"] {
-    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 80%, white), var(--accent) 55%);
-    color: var(--on-accent); font-weight: 600;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.7), inset 0 -1px 0 rgba(0,0,0,0.08), 0 4px 12px color-mix(in srgb, var(--accent) 35%, transparent);
+    color: var(--label); font-weight: 600;
+    box-shadow: inset 0 0 0 2px var(--accent), inset 0 1px 0 var(--glass-rim);
   }
 
   .spread { margin: 0.2rem 0 0.8rem; }
@@ -142,9 +142,8 @@
 
   .primary {
     width: 100%; min-height: 3.2rem; border: 0; border-radius: 0.8rem;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 75%, white), var(--accent) 55%);
-    color: var(--on-accent); font-weight: 600; font-size: 1.05rem; cursor: pointer; border-radius: 999px;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.75), inset 0 -1px 0 rgba(0,0,0,0.1), 0 6px 18px color-mix(in srgb, var(--accent) 40%, transparent);
+    background: var(--label); color: var(--bg); font-weight: 600; font-size: 1.05rem; cursor: pointer; border-radius: 999px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 6px 18px rgba(0,0,0,0.15);
   }
   .primary:active { transform: scale(0.98); }
   .primary:disabled { opacity: 0.55; cursor: default; }
@@ -161,6 +160,9 @@
   }
   input.search::placeholder { color: var(--label2); }
   ul.recent { list-style: none; margin: 0; padding: 0; }
+  .just-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .just-head .link-btn { font-size: 1rem; }
+  #all-entries { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 1rem); }
   ul.recent li {
     display: grid; grid-template-columns: 3rem 1fr auto; gap: 0.1rem 0.6rem; align-items: baseline;
     padding: 0.7rem 0; border-bottom: 0.5px solid var(--sep);
@@ -193,7 +195,7 @@
   }
   .nav button[aria-current="page"] {
     color: var(--label); font-weight: 600; background: var(--glass-tint);
-    box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 0.5px var(--glass-edge);
+    box-shadow: inset 0 0 0 2px var(--accent), inset 0 1px 0 var(--glass-rim);
   }
 
   /* dashboard */
@@ -290,15 +292,22 @@
     <button id="save" class="primary" type="button">Log it</button>
     <p id="msg" role="status"></p>
 
-    <h2>Recent entries</h2>
-    <input id="search" class="search" type="search" placeholder="Search" aria-label="Search entries by merchant or category" autocomplete="off" enterkeyhint="search">
-    <ul id="recent" class="recent"></ul>
-    <button id="more" class="link-btn more hidden" type="button">Show more</button>
+    <div class="just-head">
+      <h2>Just logged</h2>
+      <button id="see-all" class="link-btn" type="button">See all ›</button>
+    </div>
+    <ul id="just" class="recent"></ul>
     </div>
 
     <div id="view-dash" class="hidden">
       <div id="month-tabs" class="month-tabs" role="tablist" aria-label="Month"></div>
       <div id="dash-body"></div>
+      <section id="all-entries">
+        <h2>All entries</h2>
+        <input id="search" class="search" type="search" placeholder="Search" aria-label="Search entries by description or category" autocomplete="off" enterkeyhint="search">
+        <ul id="recent" class="recent"></ul>
+        <button id="more" class="link-btn more hidden" type="button">Show more</button>
+      </section>
     </div>
 
     <nav id="nav" class="nav" aria-label="Main">
@@ -377,6 +386,7 @@
       $('date').value = $('date').value || todayLocal();
       await loadReferenceData();
       renderLines();
+      loadJust();
       loadRecent();
     }
   }
@@ -549,7 +559,7 @@
     lines = [newLine()];
     renderLines();
     say('Logged ' + merchant + ', ' + money(row.amount) + '.', 'ok');
-    loadRecent();
+    refreshEntries();
   };
 
   // ---- Recent entries ----
@@ -596,31 +606,61 @@
       return;
     }
 
-    data.forEach(row => {
-      const li = el('li');
-      const [, mm, dd] = row.date.split('-');
-      li.append(el('span', 'r-date', Number(mm) + '/' + Number(dd)));
-      li.append(el('span', 'r-merchant', row.merchant));
-      li.append(el('span', 'r-amt', money(row.amount)));
-      li.append(el('span', 'r-cat', categoryLabel(row)));
-      const actions = el('span', 'r-actions');
-      const edit = el('button', 'link-btn', 'Edit');
-      edit.type = 'button';
-      edit.onclick = () => startEdit(li, row);
-      const del = el('button', 'link-btn', 'Delete');
-      del.type = 'button';
-      del.onclick = async () => {
-        if (!confirm('Delete ' + row.merchant + ' (' + money(row.amount) + ')?')) return;
-        const { data: gone, error: delErr } = await db.from('line_items').delete().eq('id', row.id).select('id');
-        if (delErr) return say('Could not delete: ' + delErr.message, 'err');
-        // Row-level security turns a blocked delete into a silent no-op, so check something was removed
-        if (!gone.length) return say('Could not delete: the database did not allow it (check the delete policy on line_items).', 'err');
-        loadRecent();
-      };
-      actions.append(edit, del);
-      li.append(actions);
-      list.append(li);
-    });
+    data.forEach(row => list.append(entryRow(row)));
+  }
+
+  // The 3 entries logged most recently, under the log form
+  const JUST_COUNT = 3;
+  async function loadJust() {
+    const list = $('just');
+    const { data, error } = await db
+      .from('line_items')
+      .select('id,date,merchant,amount,category_id,spread_start,spread_months')
+      .order('id', { ascending: false })
+      .limit(JUST_COUNT);
+    list.replaceChildren();
+    if (error) { list.append(el('li', 'empty', 'Could not load entries: ' + error.message)); return; }
+    if (!data.length) { list.append(el('li', 'empty', 'Nothing logged yet. Your first entry will show up here.')); return; }
+    data.forEach(row => list.append(entryRow(row)));
+  }
+
+  // Reload everything that shows entries after one is added, changed or removed
+  function refreshEntries() {
+    loadJust();
+    loadRecent();
+    if (!$('view-dash').classList.contains('hidden')) refreshDashboard();
+  }
+
+  $('see-all').onclick = () => {
+    setView('dash');
+    requestAnimationFrame(() => $('all-entries').scrollIntoView({ block: 'start' }));
+  };
+
+  // One entry with Edit and Delete
+  function entryRow(row) {
+    const li = el('li');
+    const [, mm, dd] = row.date.split('-');
+    li.append(el('span', 'r-date', Number(mm) + '/' + Number(dd)));
+    li.append(el('span', 'r-merchant', row.merchant));
+    li.append(el('span', 'r-amt', money(row.amount)));
+    li.append(el('span', 'r-cat', categoryLabel(row)));
+    const actions = el('span', 'r-actions');
+    const edit = el('button', 'link-btn', 'Edit');
+    edit.type = 'button';
+    edit.onclick = () => startEdit(li, row);
+    const del = el('button', 'link-btn', 'Delete');
+    del.type = 'button';
+    del.onclick = async () => {
+      if (!confirm('Delete ' + row.merchant + ' (' + money(row.amount) + ')?')) return;
+      const { data: gone, error: delErr } = await db.from('line_items').delete().eq('id', row.id).select('id');
+      if (delErr) return say('Could not delete: ' + delErr.message, 'err');
+      // Row-level security turns a blocked delete into a silent no-op, so check something was removed
+      if (!gone.length) return say('Could not delete: the database did not allow it (check the delete policy on line_items).', 'err');
+      refreshEntries();
+    };
+    actions.append(edit, del);
+    li.append(actions);
+    return li;
   }
 
   // "Eating Out (was Food - social) · spread over 3 months from Nov"
@@ -698,7 +738,7 @@
     save.type = 'button';
     const cancel = el('button', 'link-btn', 'Cancel');
     cancel.type = 'button';
-    cancel.onclick = () => loadRecent();
+    cancel.onclick = () => refreshEntries();
 
     save.onclick = async () => {
       const amt = cleanAmount(amount.value);
@@ -716,7 +756,7 @@
       save.disabled = false;
       if (error) { err.textContent = 'Could not save: ' + error.message; return; }
       if (!changed.length) { err.textContent = 'Could not save: the database did not allow it (check the update policy on line_items).'; return; }
-      loadRecent();
+      refreshEntries();
     };
 
     actions.append(save, cancel);
